@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local development (never share or commit .dev.vars).
+ANTHROPIC_API_KEY=sk-ant-...
+# One code, or several comma-separated (one per person). Remove one to revoke just that person.
+ACCESS_CODES=my-code,friend-one-code
+# Long random string used to sign session cookies. Changing it signs everyone out.
+SESSION_SECRET=replace-with-a-long-random-string
+# Admin code (8+ characters): signs you in with an Admin page for managing access codes.
+ADMIN_CODE=replace-with-your-admin-code
+# ORIGIN_SECRET and CODES_TABLE are only set on AWS Lambda (see README). Leave them out locally.

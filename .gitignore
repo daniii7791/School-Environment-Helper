@@ -1,0 +1,5 @@
+node_modules/
+.dev.vars
+dist/
+homeroom-lambda.zip
+.dev-codes.json

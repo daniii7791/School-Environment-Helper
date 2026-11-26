@@ -1,0 +1,19 @@
+{
+  "name": "homeroom",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Personal school helper: schedule, assignments, and an AI study assistant.",
+  "scripts": {
+    "dev": "node src/dev-server.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@aws-sdk/client-dynamodb": "^3.1178.0",
+    "@aws-sdk/lib-dynamodb": "^3.1178.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "type": "module"
+}

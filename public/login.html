@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Sign in</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="login-page">
+    <div class="card login-card">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M3 8.5 14.5 12v14L3 22.5z" fill="#9be15d"/><path d="M29 8.5 17.5 12v14L29 22.5z" fill="#6fb43a"/><path d="M14.5 12 16 6l1.5 6z" fill="#b9f28a"/></svg>
+      </div>
+      <h1>Sign in</h1>
+      <p>Enter your access code to continue.</p>
+      <form id="login-form">
+        <input type="password" name="code" placeholder="Access code" autocomplete="current-password" required autofocus aria-label="Access code">
+        <button class="btn primary" type="submit">Continue</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
+    </div>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>
