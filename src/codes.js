@@ -6,6 +6,7 @@
 // On first use, codes from ACCESS_CODES are copied into the table once.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
+import { USAGE_PREFIX } from "./images.js";
 
 const CACHE_MS = 60_000; // how quickly a removed code stops working on other servers
 const MAX_CODES = 100;
@@ -94,7 +95,8 @@ class DynamoStore {
       items.push(...(res.Items || []));
       ExclusiveStartKey = res.LastEvaluatedKey;
     } while (ExclusiveStartKey);
-    return items.filter((i) => i.id !== META_ID);
+    // The same table also holds image-upload counts (see images.js); those aren't codes.
+    return items.filter((i) => i.id !== META_ID && !String(i.id).startsWith(USAGE_PREFIX));
   }
   async put(item) {
     const doc = await this.client();

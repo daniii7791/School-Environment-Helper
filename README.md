@@ -46,6 +46,9 @@ scripts/build.mjs    builds homeroom-lambda.zip for upload
 | `CODES_TABLE` | AWS only. Name of the DynamoDB table that holds access codes, e.g. `homeroom-codes` |
 | `ACCESS_CODES` | Optional. Comma-separated codes that are copied into the table once, the first time it runs. After that, manage codes on the Admin page |
 | `SESSION_SECRET` | Long random string that signs cookies. Changing it signs everyone out |
+| `IMAGES_PER_DAY` | Optional. Image uploads each person (access code) gets per day in the assistant, resetting at midnight UTC. Default `10` |
+| `IMAGES_PER_MESSAGE` | Optional. Most images in one message. Default `3` |
+| `IMAGE_MAX_DIM` | Optional. Images are shrunk in the browser so the longest side is at most this many pixels (fewer pixels = cheaper). Default `1024` |
 | `ORIGIN_SECRET` | AWS only. Long random string that CloudFront sends with each request, so the raw Lambda URL can't be used directly |
 
 Generate random strings with:
@@ -170,6 +173,7 @@ Open the cloudfront.net address, sign in with one of your codes, add a class, ad
 - Sessions last 30 days (HttpOnly, Secure, SameSite=Strict cookie).
 - A wrong code waits about a second before answering. Still, pick codes that are hard to guess (e.g. three random words).
 - The assistant uses `claude-haiku-5-5` at low effort, replies capped at 2,048 tokens. Change these at the top of `src/chat.js`.
+- The assistant accepts photos (attach button, or paste a screenshot). They are shrunk to 1024px and sent only with the message they were attached to, never re-sent on later turns. Daily counts are stored in the access-code table as `usage#...` rows, which the Admin page ignores.
 - Chat history is kept per browser tab. **New chat** clears it.
 - The assistant can't see your schedule or tasks yet. Paste them in when you want help planning.
 

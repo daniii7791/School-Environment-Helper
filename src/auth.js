@@ -87,7 +87,7 @@ function readCookie(request, name) {
 }
 
 /**
- * Returns { admin: boolean } for a valid, unexpired session whose code still
+ * Returns { admin: boolean, fp } for a valid, unexpired session whose code still
  * exists, or null.
  */
 export async function getSession(env, request) {
@@ -103,11 +103,11 @@ export async function getSession(env, request) {
 
   if (role === "a") {
     const admin = adminCode(env);
-    return admin && safeEqual(fp, await fingerprint(secret, admin)) ? { admin: true } : null;
+    return admin && safeEqual(fp, await fingerprint(secret, admin)) ? { admin: true, fp } : null;
   }
   if (role === "u") {
     for (const c of await listCodes(env)) {
-      if (safeEqual(fp, await fingerprint(secret, c.code))) return { admin: false };
+      if (safeEqual(fp, await fingerprint(secret, c.code))) return { admin: false, fp };
     }
   }
   return null; // code removed or changed -> signed out

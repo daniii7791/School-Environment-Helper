@@ -136,7 +136,12 @@
         </div>
         <div class="chat">
           <div class="chat-log" id="chat-log" aria-live="polite"></div>
+          <div class="attachments" id="chat-attachments" hidden></div>
           <form class="chat-form" id="chat-form">
+            <input type="file" id="chat-file" accept="image/*" multiple hidden>
+            <button class="attach" type="button" id="chat-attach" aria-label="Attach images" title="Attach images">
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span>
+            </button>
             <textarea id="chat-input" rows="1" placeholder="Ask anything" maxlength="6000" aria-label="Message"></textarea>
             <button class="send" type="submit" id="chat-send" aria-label="Send">
               <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>

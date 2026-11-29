@@ -527,12 +527,130 @@ function renderMarkdown(text) {
   return html;
 }
 
-function message(role, content) {
+function message(role, content, { previews = [], imageCount = 0 } = {}) {
   const bubble = el("div", { class: "bubble" });
-  if (role === "user") bubble.textContent = content;
-  else bubble.innerHTML = renderMarkdown(content);
+  if (role === "user") {
+    if (previews.length) {
+      bubble.append(el("div", { class: "msg-images" }, previews.map((src) => el("img", { src, alt: "Attached image" }))));
+    } else if (imageCount) {
+      bubble.append(el("span", { class: "msg-images-note" }, `📷 ${imageCount} image${imageCount > 1 ? "s" : ""} attached`));
+    }
+    if (content) bubble.append(document.createTextNode(content));
+  } else bubble.innerHTML = renderMarkdown(content);
   return el("div", { class: `msg ${role}` }, bubble);
 }
+
+// ---------- Image attachments ----------
+// Images are shrunk in the browser before upload: smaller images cost far fewer
+// tokens. The server re-checks the size and enforces a daily allowance per person.
+let pending = []; // [{ dataUrl: string | null while processing }]
+let imageQuota = { limit: 0, used: 0, remaining: 0, perMessage: 3, maxDim: 1024, maxBytes: 700000 };
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, done: () => URL.revokeObjectURL(url) });
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file couldn't be opened as an image."));
+    };
+    img.src = url;
+  });
+}
+
+async function downscale(file) {
+  const { img, done } = await loadImage(file);
+  try {
+    const w0 = img.naturalWidth, h0 = img.naturalHeight;
+    if (!w0 || !h0) throw new Error("That file couldn't be opened as an image.");
+    const scale = Math.min(1, imageQuota.maxDim / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black as JPEG
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    for (const q of [0.82, 0.7, 0.55, 0.4]) {
+      const dataUrl = canvas.toDataURL("image/jpeg", q);
+      if ((dataUrl.length - 23) * 0.75 <= imageQuota.maxBytes) return dataUrl;
+    }
+    throw new Error("That image is too detailed to send. Try cropping it.");
+  } finally {
+    done();
+  }
+}
+
+const slotsLeft = () => Math.min(imageQuota.perMessage, imageQuota.remaining) - pending.length;
+
+function chatNotice(text) {
+  const m = message("assistant", "");
+  m.classList.add("error");
+  m.querySelector(".bubble").textContent = text;
+  $("#chat-log").append(m);
+  scrollChat();
+}
+
+function renderAttachments() {
+  const tray = $("#chat-attachments");
+  tray.replaceChildren(
+    ...pending.map((p) =>
+      el("div", { class: `thumb${p.dataUrl ? "" : " loading"}` },
+        p.dataUrl ? el("img", { src: p.dataUrl, alt: "Image to send" }) : "",
+        el("button", { type: "button", "aria-label": "Remove image", onclick: () => { pending = pending.filter((q) => q !== p); renderAttachments(); } }, "×"))),
+    el("span", { class: "quota" }, `${Math.max(0, imageQuota.remaining - pending.length)} of ${imageQuota.limit} image uploads left today`),
+  );
+  tray.hidden = pending.length === 0;
+  const attach = $("#chat-attach");
+  attach.disabled = sending || slotsLeft() <= 0;
+  attach.title = imageQuota.remaining <= 0
+    ? `You've used all ${imageQuota.limit} image uploads for today`
+    : pending.length >= imageQuota.perMessage
+      ? `Up to ${imageQuota.perMessage} images per message`
+      : `Attach images (${imageQuota.remaining - pending.length} left today)`;
+  $("#chat-send").disabled = sending || pending.some((p) => !p.dataUrl);
+}
+
+async function refreshImageQuota() {
+  try {
+    const res = await fetch("/api/chat/images");
+    if (res.ok) imageQuota = { ...imageQuota, ...(await res.json()) };
+  } catch {
+    // offline: keep the last known numbers
+  }
+  renderAttachments();
+}
+
+function addFiles(files) {
+  const images = [...files].filter((f) => f.type.startsWith("image/"));
+  if (!images.length) return;
+  const room = slotsLeft();
+  if (room <= 0) {
+    chatNotice(imageQuota.remaining <= 0
+      ? `You've used all ${imageQuota.limit} image uploads for today. They reset tomorrow.`
+      : `You can attach up to ${imageQuota.perMessage} images per message.`);
+    return;
+  }
+  for (const file of images.slice(0, room)) {
+    const p = { dataUrl: null };
+    pending.push(p);
+    downscale(file)
+      .then((url) => { p.dataUrl = url; })
+      .catch((err) => {
+        pending = pending.filter((q) => q !== p);
+        chatNotice(err.message);
+      })
+      .finally(renderAttachments);
+  }
+  if (images.length > room) chatNotice(`Only ${room} more image${room > 1 ? "s" : ""} could be added. The rest were skipped.`);
+  renderAttachments();
+}
+
+// Keeps image previews out of sessionStorage (they'd fill it quickly).
+const saveChat = () => sessionStorage.setItem("hr_chat", JSON.stringify(chat.map(({ previews, ...m }) => m)));
 
 function scrollChat() {
   const log = $("#chat-log");
@@ -549,20 +667,30 @@ function renderChat() {
       el("div", { class: "suggestions" }, SUGGESTIONS.map((s) => el("button", { class: "chip", type: "button", onclick: () => send(s) }, s)))));
     return;
   }
-  for (const m of chat) log.append(message(m.role, m.content));
+  for (const m of chat) log.append(message(m.role, m.content, m));
   scrollChat();
 }
 
 async function send(text) {
   text = text.trim();
-  if (!text || sending) return;
+  if (sending || pending.some((p) => !p.dataUrl)) return;
+  if (!text && !pending.length) return;
   sending = true;
   const input = $("#chat-input");
-  $("#chat-send").disabled = true;
+  const attached = pending;
+  pending = [];
+  renderAttachments();
   input.value = "";
   autosize();
 
-  chat.push({ role: "user", content: text });
+  const entry = { role: "user", content: text };
+  if (attached.length) {
+    entry.imageCount = attached.length;
+    entry.previews = attached.map((p) => p.dataUrl);
+  }
+  chat.push(entry);
+  const outgoing = chat.map(({ previews, ...m }) => m);
+  if (attached.length) outgoing[outgoing.length - 1].images = attached.map((p) => ({ data: p.dataUrl.split(",")[1] }));
   renderChat();
   const bubble = el("div", { class: "bubble" }, el("span", { class: "dots", "aria-label": "Thinking" }, el("i"), el("i"), el("i")));
   $("#chat-log").append(el("div", { class: "msg assistant" }, bubble));
@@ -574,7 +702,7 @@ async function send(text) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: chat,
+        messages: outgoing,
         today: new Date().toLocaleString([], { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }),
       }),
     });
@@ -597,21 +725,20 @@ async function send(text) {
     }
     if (!answer.trim()) throw new Error("No reply. Please try again.");
     chat.push({ role: "assistant", content: answer });
-    sessionStorage.setItem("hr_chat", JSON.stringify(chat));
+    saveChat();
   } catch (err) {
-    // Roll back the unanswered question so the conversation stays valid.
+    // Roll back the unanswered question so the conversation stays valid,
+    // and put the text and images back so it can be re-sent as is.
     chat.pop();
     renderChat();
-    const m = message("assistant", "");
-    m.classList.add("error");
-    m.querySelector(".bubble").textContent = err.message;
-    $("#chat-log").append(m);
-    scrollChat();
+    chatNotice(err.message);
     input.value = text;
     autosize();
+    if (attached.length && !pending.length) pending = attached;
   } finally {
     sending = false;
-    $("#chat-send").disabled = false;
+    if (attached.length) refreshImageQuota();
+    else renderAttachments();
     input.focus();
   }
 }
@@ -636,9 +763,24 @@ $("#chat-input").addEventListener("keydown", (e) => {
 $("#new-chat").addEventListener("click", () => {
   if (sending) return;
   chat = [];
+  pending = [];
   sessionStorage.removeItem("hr_chat");
   renderChat();
+  renderAttachments();
 });
+// Pasting a screenshot into the message box attaches it.
+$("#chat-input").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  addFiles(files);
+});
+$("#chat-attach").addEventListener("click", () => $("#chat-file").click());
+$("#chat-file").addEventListener("change", (e) => {
+  addFiles(e.target.files);
+  e.target.value = "";
+});
+refreshImageQuota();
 
 // =====================================================================
 // Admin: access codes (only shown to the admin code's session)

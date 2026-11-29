@@ -3,3 +3,4 @@ node_modules/
 dist/
 homeroom-lambda.zip
 .dev-codes.json
+.dev-usage.json

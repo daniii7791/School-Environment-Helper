@@ -29,6 +29,7 @@ function loadDevVars() {
 const env = loadDevVars();
 // Locally, access codes are kept in a small JSON file instead of DynamoDB.
 if (!env.CODES_TABLE) env.DEV_CODES_FILE = join(root, ".dev-codes.json");
+if (!env.CODES_TABLE) env.DEV_USAGE_FILE = join(root, ".dev-usage.json");
 const staticFiles = loadStaticFiles(join(root, "public"));
 
 createServer(async (req, res) => {

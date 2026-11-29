@@ -5,6 +5,7 @@ import { join, extname } from "node:path";
 import { checkCode, createSessionCookie, clearSessionCookie, getSession } from "./auth.js";
 import { listCodes, addCode, updateCode, deleteCode, recordSignIn, storageInfo, CodeError } from "./codes.js";
 import { handleChat } from "./chat.js";
+import { imageQuota } from "./images.js";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -97,7 +98,8 @@ export async function handle(request, env, staticFiles) {
     if (path === "/api/login" && method === "POST") return await login(request, env);
     if (path === "/api/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie() });
     if (path === "/api/me" && method === "GET") return json({ admin: session.admin });
-    if (path === "/api/chat" && method === "POST") return await handleChat(request, env);
+    if (path === "/api/chat" && method === "POST") return await handleChat(request, env, session);
+    if (path === "/api/chat/images" && method === "GET") return json(await imageQuota(env, session.fp));
     if (path.startsWith("/api/admin/")) {
       if (!session.admin) return json({ error: "Admins only." }, 403);
       return await admin(request, env, path, method);
